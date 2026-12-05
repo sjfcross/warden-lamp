@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Warden Lamp</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Ccircle cx='32' cy='28' r='13' fill='%23f5c84c'/%3E%3Crect x='25' y='43' width='14' height='8' rx='2' fill='%23f5c84c'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #16181d; --muted: #646b78; --line: #e2e5ea;
+    --accent: #c98a00; --accent-text: #1a1300; --accent-bg: #f5c84c;
+    --ok: #1f8a4c; --warn: #b4560b; --bad: #c0392b; --btn: #eceef2; --btn-text: #16181d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --card: #181b21; --text: #eef0f4; --muted: #9aa2b1; --line: #2a2f38;
+      --accent: #f5c84c; --accent-text: #1a1300; --accent-bg: #f5c84c;
+      --ok: #4cc27f; --warn: #f0a050; --bad: #ef6b5b; --btn: #242932; --btn-text: #eef0f4;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 16px 16px 40px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 16px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
+  .pill { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--btn); color: var(--muted); }
+  .pill.on { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .label { color: var(--muted); font-size: 13px; }
+  .big { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; border-radius: 4px; background: var(--btn); overflow: hidden; margin-top: 8px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .4s; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  button { font: inherit; border: 0; border-radius: 12px; padding: 14px 12px; min-height: 52px;
+    background: var(--btn); color: var(--btn-text); font-weight: 600; cursor: pointer; }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity: .45; }
+  button.primary { background: var(--accent-bg); color: var(--accent-text); grid-column: 1 / -1; font-size: 18px; min-height: 64px; }
+  button.wide { grid-column: 1 / -1; }
+  button.quiet { background: transparent; border: 1px solid var(--line); color: var(--muted); font-weight: 500; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  label.f { display: block; margin-top: 12px; font-size: 14px; color: var(--muted); }
+  input { width: 100%; font: inherit; padding: 10px 12px; margin-top: 4px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  #log { font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--muted);
+    white-space: pre-wrap; max-height: 9.5em; overflow: auto; margin: 0; }
+  .notice { border-color: var(--warn); color: var(--warn); }
+  .hidden { display: none; }
+  .bad { color: var(--bad); } .ok { color: var(--ok); } .warn { color: var(--warn); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Warden Lamp</h1>
+    <span id="conn" class="pill">not connected</span>
+  </header>
+
+  <div id="unsupported" class="card notice hidden">
+    This browser has no Web Bluetooth. Open this page in <b>Chrome on Android</b> (iPhone/Safari and Firefox can't).
+  </div>
+  <div id="nosecret" class="card notice hidden">
+    No lamp code set. Open <b>Settings</b> below and enter the code from the lamp's <code>secret.txt</code>.
+  </div>
+
+  <div class="card">
+    <div class="row"><span class="label">Battery</span><span id="batPct" class="label">–</span></div>
+    <div class="big" id="batV">– V</div>
+    <div class="bar"><i id="batBar"></i></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><span class="label">Lamp (counted, not sensed)</span><span id="left" class="label"></span></div>
+    <div class="big" id="mode">–</div>
+    <div id="result" class="label"></div>
+  </div>
+
+  <div class="grid">
+    <button id="bConnect" class="wide">Connect</button>
+    <button id="bBurst" class="primary" disabled>Flash 20 s</button>
+    <button id="bOn" disabled>On (max 60 s)</button>
+    <button id="bOff" disabled>Off</button>
+    <button id="bStep" disabled>Next mode</button>
+    <button id="bSync" class="quiet" disabled>It's off now</button>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Settings</summary>
+      <label class="f">Lamp code (from <code>secret.txt</code>; stays on this phone only)
+        <input id="secret" type="password" autocomplete="off" maxlength="16" placeholder="e.g. 8 characters">
+      </label>
+      <label class="f">Flash length, seconds (1–60)
+        <input id="burstS" type="number" min="1" max="60" step="1" value="20" inputmode="numeric">
+      </label>
+      <label class="f">Disconnect after idle, seconds (frees the lamp for the Warden)
+        <input id="idleS" type="number" min="5" max="120" step="1" value="20" inputmode="numeric">
+      </label>
+    </details>
+  </div>
+
+  <div class="card"><pre id="log"></pre></div>
+</main>
+
+<script>
+const SVC = '57a70000-1a3e-4c2b-9f0d-1a2b3c4d5e60';
+const CMD = '57a70001-1a3e-4c2b-9f0d-1a2b3c4d5e60';
+const BAT = '57a70002-1a3e-4c2b-9f0d-1a2b3c4d5e60';
+const STA = '57a70003-1a3e-4c2b-9f0d-1a2b3c4d5e60';
+const MODE_NAMES = ['off', 'mode 1 (warm)', 'mode 2', 'mode 3', 'mode 4'];
+const RESULTS = { 0: ['ok', 'ok'], 1: ['wrong lamp code', 'bad'], 2: ['battery too low', 'warn'],
+                  3: ['unknown command', 'bad'], 9: ['timeout switched it off', 'warn'] };
+
+const $ = id => document.getElementById(id);
+let device = null, cmdC = null, batC = null, staC = null, batTimer = null, idleTimer = null;
+
+// --- per-phone settings (browser storage may be unavailable: then they just don't persist) ---
+function load(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }
+function save(k, v) { try { localStorage.setItem(k, v); } catch {} }
+$('secret').value = load('lampSecret', '');
+$('burstS').value = load('lampBurst', '20');
+$('idleS').value = load('lampIdle', '20');
+for (const [id, key] of [['secret', 'lampSecret'], ['burstS', 'lampBurst'], ['idleS', 'lampIdle']])
+  $(id).addEventListener('change', () => { save(key, $(id).value.trim()); refreshLabels(); });
+
+function burstS() { return Math.max(1, Math.min(60, parseInt($('burstS').value, 10) || 20)); }
+function idleS() { return Math.max(5, Math.min(120, parseInt($('idleS').value, 10) || 20)); }
+function refreshLabels() {
+  $('bBurst').textContent = `Flash ${burstS()} s`;
+  $('nosecret').classList.toggle('hidden', !!$('secret').value.trim());
+}
+refreshLabels();
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  $('log').textContent = `${t}  ${msg}\n` + $('log').textContent;
+}
+
+function setConnected(on) {
+  $('conn').textContent = on ? 'connected' : 'not connected';
+  $('conn').classList.toggle('on', on);
+  $('bConnect').textContent = on ? 'Disconnect' : (device ? 'Reconnect' : 'Connect');
+}
+
+// Li-ion at rest, rough: volts -> %
+const CURVE = [[4.20, 100], [4.10, 90], [4.00, 79], [3.90, 64], [3.80, 50], [3.70, 35], [3.60, 20], [3.50, 10], [3.40, 5], [3.30, 0]];
+function pct(v) {
+  if (v >= CURVE[0][0]) return 100;
+  for (let i = 1; i < CURVE.length; i++) {
+    const [v1, p1] = CURVE[i - 1], [v2, p2] = CURVE[i];
+    if (v >= v2) return Math.round(p2 + (v - v2) / (v1 - v2) * (p1 - p2));
+  }
+  return 0;
+}
+function showBattery(dv) {
+  const mv = dv.getUint16(0, true);
+  if (!mv) return;
+  const v = mv / 1000, p = pct(v);
+  $('batV').textContent = v.toFixed(2) + ' V';
+  $('batPct').textContent = `~${p} %` + (p <= 10 ? ' · low: no scare' : '');
+  $('batBar').style.width = p + '%';
+  $('batBar').style.background = p <= 10 ? 'var(--bad)' : p <= 25 ? 'var(--warn)' : 'var(--ok)';
+}
+function showStatus(dv) {
+  const mode = dv.getUint8(0), left = dv.getUint8(1), res = dv.getUint8(2), flags = dv.getUint8(3);
+  $('mode').textContent = MODE_NAMES[mode] ?? `mode ${mode}`;
+  $('left').textContent = mode && left ? `off in ${left} s` : '';
+  const [text, cls] = RESULTS[res] ?? [`result ${res}`, 'warn'];
+  $('result').textContent = 'last: ' + text + (flags & 1 ? ' · lamp has NO code set' : '');
+  $('result').className = 'label ' + cls;
+}
+
+async function connect() {
+  if (!navigator.bluetooth) throw new Error('no Web Bluetooth here');
+  if (!device) {
+    device = await navigator.bluetooth.requestDevice({ filters: [{ name: 'WARDEN-LAMP' }], optionalServices: [SVC] });
+    device.addEventListener('gattserverdisconnected', () => {
+      clearInterval(batTimer); clearTimeout(idleTimer); cmdC = batC = staC = null;
+      setConnected(false); log('disconnected');
+    });
+  }
+  if (device.gatt.connected && cmdC) return;
+  log('connecting…');
+  const server = await device.gatt.connect();
+  const svc = await server.getPrimaryService(SVC);
+  [cmdC, batC, staC] = await Promise.all([svc.getCharacteristic(CMD), svc.getCharacteristic(BAT), svc.getCharacteristic(STA)]);
+  staC.addEventListener('characteristicvaluechanged', e => showStatus(e.target.value));
+  await staC.startNotifications();
+  showStatus(await staC.readValue());
+  showBattery(await batC.readValue());
+  clearInterval(batTimer);
+  batTimer = setInterval(async () => { try { showBattery(await batC.readValue()); } catch {} }, 3000);
+  setConnected(true); log('connected'); touch();
+}
+
+function touch() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { if (device?.gatt.connected) { log('idle: disconnecting'); device.gatt.disconnect(); } }, idleS() * 1000);
+}
+
+async function send(cmd, arg, what) {
+  try {
+    await connect();
+    const code = new TextEncoder().encode($('secret').value.trim());
+    const msg = new Uint8Array(2 + code.length);
+    msg[0] = cmd; msg[1] = arg; msg.set(code, 2);
+    await cmdC.writeValueWithResponse(msg);
+    log(what);
+    touch();
+    setTimeout(async () => { try { showStatus(await staC.readValue()); } catch {} }, 2500);
+  } catch (e) { log('⚠ ' + (e.message || e)); }
+}
+
+$('bConnect').onclick = async () => {
+  if (device?.gatt.connected) { device.gatt.disconnect(); return; }
+  try { await connect(); } catch (e) { log('⚠ ' + (e.message || e)); }
+};
+$('bBurst').onclick = () => send(0x03, burstS(), `flash ${burstS()} s`);
+$('bOn').onclick = () => send(0x01, 0, 'on');
+$('bOff').onclick = () => send(0x00, 0, 'off');
+$('bStep').onclick = () => send(0x02, 0, 'next mode');
+$('bSync').onclick = () => send(0x04, 0, "marked as off (no press)");
+
+if (!navigator.bluetooth) { $('unsupported').classList.remove('hidden'); $('bConnect').disabled = true; }
+setConnected(false);
+// Any button connects first if needed (the first time Chrome shows its device list; pick WARDEN-LAMP).
+// While this page stays open, later taps reconnect without the list.
+if (navigator.bluetooth) for (const b of ['bBurst', 'bOn', 'bOff', 'bStep', 'bSync']) $(b).disabled = false;
+</script>
+</body>
+</html>
