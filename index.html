@@ -112,7 +112,8 @@ const BAT = '57a70002-1a3e-4c2b-9f0d-1a2b3c4d5e60';
 const STA = '57a70003-1a3e-4c2b-9f0d-1a2b3c4d5e60';
 const MODE_NAMES = ['off', 'mode 1 (warm)', 'mode 2', 'mode 3', 'mode 4'];
 const RESULTS = { 0: ['ok', 'ok'], 1: ['wrong lamp code', 'bad'], 2: ['battery too low', 'warn'],
-                  3: ['unknown command', 'bad'], 9: ['timeout switched it off', 'warn'] };
+                  3: ['unknown command', 'bad'], 7: ['no light seen after On', 'bad'],
+                  8: ['STILL LIT after Off: use the real button', 'bad'], 9: ['timeout switched it off', 'warn'] };
 
 const $ = id => document.getElementById(id);
 let device = null, cmdC = null, batC = null, staC = null, batTimer = null, idleTimer = null;
