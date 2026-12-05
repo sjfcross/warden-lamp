@@ -164,8 +164,10 @@ function showBattery(dv) {
   $('batBar').style.width = p + '%';
   $('batBar').style.background = p <= 10 ? 'var(--bad)' : p <= 25 ? 'var(--warn)' : 'var(--ok)';
 }
+let lampOn = false;
 function showStatus(dv) {
   const mode = dv.getUint8(0), left = dv.getUint8(1), res = dv.getUint8(2), flags = dv.getUint8(3);
+  lampOn = mode !== 0;
   $('mode').textContent = MODE_NAMES[mode] ?? `mode ${mode}`;
   $('left').textContent = mode && left ? `off in ${left} s` : '';
   const [text, cls] = RESULTS[res] ?? [`result ${res}`, 'warn'];
@@ -198,7 +200,11 @@ async function connect() {
 
 function touch() {
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => { if (device?.gatt.connected) { log('idle: disconnecting'); device.gatt.disconnect(); } }, idleS() * 1000);
+  idleTimer = setTimeout(() => {
+    if (!device?.gatt.connected) return;
+    if (lampOn) { touch(); return; }  // stay connected while the lamp is on, to watch it switch off
+    log('idle: disconnecting'); device.gatt.disconnect();
+  }, idleS() * 1000);
 }
 
 async function send(cmd, arg, what) {
