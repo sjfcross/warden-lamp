@@ -81,10 +81,20 @@
   <div class="grid">
     <button id="bConnect" class="wide">Connect</button>
     <button id="bBurst" class="primary" disabled>Flash 20 s</button>
-    <button id="bOn" disabled>On (max 60 s)</button>
+    <button id="bOn" disabled>On 10 min</button>
     <button id="bOff" disabled>Off</button>
-    <button id="bStep" disabled>Next mode</button>
-    <button id="bSync" class="quiet" disabled>It's off now</button>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>More (fixing a wrong state)</summary>
+      <p class="label">Next mode = one raw press. "It's off now" = tell the lamp it is off without pressing (after
+        someone used the real button).</p>
+      <div class="grid" style="margin:0">
+        <button id="bStep" disabled>Next mode</button>
+        <button id="bSync" class="quiet" disabled>It's off now</button>
+      </div>
+    </details>
   </div>
 
   <div class="card">
@@ -95,6 +105,9 @@
       </label>
       <label class="f">Flash length, seconds (1–60)
         <input id="burstS" type="number" min="1" max="60" step="1" value="20" inputmode="numeric">
+      </label>
+      <label class="f">"On" length, minutes (1–30)
+        <input id="longMin" type="number" min="1" max="30" step="1" value="10" inputmode="numeric">
       </label>
       <label class="f">Disconnect after idle, seconds (frees the lamp for the Warden)
         <input id="idleS" type="number" min="5" max="120" step="1" value="20" inputmode="numeric">
@@ -111,8 +124,8 @@ const CMD = '57a70001-1a3e-4c2b-9f0d-1a2b3c4d5e60';
 const BAT = '57a70002-1a3e-4c2b-9f0d-1a2b3c4d5e60';
 const STA = '57a70003-1a3e-4c2b-9f0d-1a2b3c4d5e60';
 const MODE_NAMES = ['off', 'mode 1 (warm)', 'mode 2', 'mode 3', 'mode 4'];
-const RESULTS = { 0: ['ok', 'ok'], 1: ['wrong lamp code', 'bad'], 2: ['battery too low', 'warn'],
-                  3: ['unknown command', 'bad'], 7: ['no light seen after On', 'bad'],
+const RESULTS = { 0: ['ok', 'ok'], 1: ['wrong lamp code', 'bad'],
+                  3: ['unknown command', 'bad'], 2: ['battery too low (switched off / refused)', 'warn'], 7: ['no light seen after On', 'bad'],
                   8: ['STILL LIT after Off: use the real button', 'bad'], 9: ['timeout switched it off', 'warn'] };
 
 const $ = id => document.getElementById(id);
@@ -124,13 +137,16 @@ function save(k, v) { try { localStorage.setItem(k, v); } catch {} }
 $('secret').value = load('lampSecret', '');
 $('burstS').value = load('lampBurst', '20');
 $('idleS').value = load('lampIdle', '20');
-for (const [id, key] of [['secret', 'lampSecret'], ['burstS', 'lampBurst'], ['idleS', 'lampIdle']])
+$('longMin').value = load('lampLong', '10');
+for (const [id, key] of [['secret', 'lampSecret'], ['burstS', 'lampBurst'], ['idleS', 'lampIdle'], ['longMin', 'lampLong']])
   $(id).addEventListener('change', () => { save(key, $(id).value.trim()); refreshLabels(); });
 
 function burstS() { return Math.max(1, Math.min(60, parseInt($('burstS').value, 10) || 20)); }
 function idleS() { return Math.max(5, Math.min(120, parseInt($('idleS').value, 10) || 20)); }
+function longMin() { return Math.max(1, Math.min(30, parseInt($('longMin').value, 10) || 10)); }
 function refreshLabels() {
   $('bBurst').textContent = `Flash ${burstS()} s`;
+  $('bOn').textContent = `On ${longMin()} min`;
   $('nosecret').classList.toggle('hidden', !!$('secret').value.trim());
 }
 refreshLabels();
@@ -167,10 +183,11 @@ function showBattery(dv) {
 }
 let lampOn = false;
 function showStatus(dv) {
-  const mode = dv.getUint8(0), left = dv.getUint8(1), res = dv.getUint8(2), flags = dv.getUint8(3);
+  if (dv.byteLength < 5) { log('⚠ old lamp firmware: update code.py'); return; }
+  const mode = dv.getUint8(0), left = dv.getUint16(1, true), res = dv.getUint8(3), flags = dv.getUint8(4);
   lampOn = mode !== 0;
   $('mode').textContent = MODE_NAMES[mode] ?? `mode ${mode}`;
-  $('left').textContent = mode && left ? `off in ${left} s` : '';
+  $('left').textContent = mode && left ? `off in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
   const [text, cls] = RESULTS[res] ?? [`result ${res}`, 'warn'];
   $('result').textContent = 'last: ' + text + (flags & 1 ? ' · lamp has NO code set' : '');
   $('result').className = 'label ' + cls;
@@ -226,7 +243,7 @@ $('bConnect').onclick = async () => {
   try { await connect(); } catch (e) { log('⚠ ' + (e.message || e)); }
 };
 $('bBurst').onclick = () => send(0x03, burstS(), `flash ${burstS()} s`);
-$('bOn').onclick = () => send(0x01, 0, 'on');
+$('bOn').onclick = () => send(0x01, longMin(), `on ${longMin()} min`);
 $('bOff').onclick = () => send(0x00, 0, 'off');
 $('bStep').onclick = () => send(0x02, 0, 'next mode');
 $('bSync').onclick = () => send(0x04, 0, "marked as off (no press)");
